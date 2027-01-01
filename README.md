@@ -58,7 +58,15 @@ Write custom CSS for any website, applied in real-time as you type. Saved per-do
 Removes YouTube distractions: no homepage feed, no sidebar suggestions, no end screen overlays, no Shorts. Search still works — just no algorithmic recommendations.
 
 ### 📷 Instagram Unhook
-Your Instagram feed with only the accounts you follow. The home page, the Home button and the logo open Instagram's own Following feed (newest first), and ads, suggested posts and the "Suggested for you" list are hidden (matches Instagram's English labels). Removes the Explore button, and hides the posts on the Explore page. Instagram uses one button for Explore and Search: turn off "No Explore / Search button" in the popup to get the search box back without the posts. Instagram's Following feed has no stories, so a row with the stories of the accounts you follow is added on top of it.
+The normal Instagram, minus the parts you don't want. Stories, navigation and the post viewer stay Instagram's own.
+
+- **Only accounts you follow.** Instagram's Following feed is the same request as the home feed with one different setting, so the home page asks for that one when it loads more. The few posts that come with the page itself are filtered by their label.
+- **No ads** in the feed, and the request for story ads is blocked.
+- **No "Suggested for you" list** beside the feed.
+- **No Reels.** The button is gone and the Reels page opens home. A reel that someone sends you still opens, but alone, without the endless next ones. Videos that accounts you follow post stay in the feed.
+- **No Explore button**, and no posts on the Explore page. Instagram uses one button for Explore and Search: turn that feature off in the popup to get the search box back without the posts.
+
+Labels are matched in English. If Instagram changes the request, the feed goes back to Instagram's normal one.
 
 ### 🫛 Photopea No Ads
 Hides the 320px ad column on [photopea.com](https://www.photopea.com) and expands the editor to the full window width (Photopea sizes the editor from `window.innerWidth - 320`, so a main-world script reports the window as 320px wider). Toggle in the popup.

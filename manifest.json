@@ -3,10 +3,13 @@
   "name": "🚀 SuperLevels",
   "version": "2.0",
   "description": "The super Chrome extension by @levelsio — dark mode, GDPR cookie dismisser, YouTube unhook, Instagram unhook, tab cleaner, cookie editor, redirect tracer, live CSS editor, X/Twitter dim mode, X multi-select hide/block replies, JS toggle, JSON formatter, music recognizer, picture-in-picture, Google Maps links, view image, Photopea ad remover, TikTok login skipper, archive.is auto-redirect for paywalled articles, and an X auto-blocker for AI reply bots.",
-  "permissions": ["tabs", "storage", "alarms", "cookies", "activeTab", "webRequest", "webNavigation", "tabCapture", "contentSettings", "scripting"],
+  "permissions": ["tabs", "storage", "alarms", "cookies", "activeTab", "webRequest", "webNavigation", "tabCapture", "contentSettings", "scripting", "declarativeNetRequest"],
   "host_permissions": ["<all_urls>", "https://blockedforaireply.com/*"],
   "background": {
     "service_worker": "background.js"
+  },
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "instagram", "enabled": true, "path": "instagram-rules.json" }]
   },
   "action": {
     "default_popup": "popup.html",
@@ -28,6 +31,11 @@
     "matches": ["*://www.instagram.com/*"],
     "js": ["instagram.js"],
     "run_at": "document_start"
+  }, {
+    "matches": ["*://www.instagram.com/*"],
+    "js": ["instagram-main.js"],
+    "run_at": "document_start",
+    "world": "MAIN"
   }, {
     "matches": ["*://x.com/*", "*://twitter.com/*", "*://mobile.x.com/*", "*://mobile.twitter.com/*"],
     "js": ["xdim.js", "xunhook.js", "xreply.js", "xselect.js", "xbots.js"],
