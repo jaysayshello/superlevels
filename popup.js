@@ -8,26 +8,47 @@ function switchToPage(page) {
   if (!btn) return;
   btn.classList.add("active");
   document.getElementById("page-" + page).classList.add("active");
-  if (page === "cookies") loadCookies();
-  if (page === "redirects") loadRedirects();
-  if (page === "darkmode") loadDarkMode();
-  if (page === "xdim") loadXDim();
-  if (page === "jstoggle") loadJsToggle();
-  if (page === "nocookie") loadNoCookie();
-  if (page === "livecss") loadLiveCSS();
-  if (page === "unhook") loadUnhook();
-  if (page === "jsonformat") loadJsonFormat();
-  if (page === "music") { loadMusicHistory(); loadAcrFields(); }
+  // Defer the data-loading work so the page swap paints first
+  const load = () => {
+    if (page === "cookies") loadCookies();
+    else if (page === "redirects") loadRedirects();
+    else if (page === "darkmode") loadDarkMode();
+    else if (page === "xdim") loadXDim();
+    else if (page === "jstoggle") loadJsToggle();
+    else if (page === "nocookie") loadNoCookie();
+    else if (page === "livecss") loadLiveCSS();
+    else if (page === "unhook") loadUnhook();
+    else if (page === "instagram") loadInstagram();
+    else if (page === "xunhook") loadXUnhook();
+    else if (page === "xreply") loadXReply();
+    else if (page === "xselect") loadXSelect();
+    else if (page === "xbots") loadXBots();
+    else if (page === "photopea") loadPhotopea();
+    else if (page === "tiktok") loadTikTok();
+    else if (page === "archive") loadArchive();
+    else if (page === "jsonformat") loadJsonFormat();
+    else if (page === "summarize") loadSummarize();
+    else if (page === "music") { loadMusicHistory(); loadAcrFields(); }
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(load);
+  else setTimeout(load, 0);
   chrome.storage.local.set({ last_tab: page });
 }
 
 document.querySelectorAll(".nav button").forEach((btn) => {
-  btn.addEventListener("click", () => switchToPage(btn.dataset.page));
+  btn.addEventListener("click", () => {
+    switchToPage(btn.dataset.page);
+    // Clicking the PiP tab toggles PiP right away (needs the user gesture,
+    // so only on a real click — not when restoring last_tab)
+    if (btn.dataset.page === "pip") enterPiP();
+  });
 });
 
-// Restore last open tab
-chrome.storage.local.get(["last_tab"], (data) => {
-  if (data.last_tab) switchToPage(data.last_tab);
+// Restore last open tab — deferred so the default page paints first
+requestAnimationFrame(() => {
+  chrome.storage.local.get(["last_tab"], (data) => {
+    if (data.last_tab) switchToPage(data.last_tab);
+  });
 });
 
 // ═══════════════════════════════════
@@ -139,7 +160,8 @@ function timeAgo(ts) {
   return Math.floor(hrs / 24) + "d ago";
 }
 
-loadClosedTabs();
+// Defer closed-tab history (up to 50 favicon img loads) until after first paint
+requestAnimationFrame(loadClosedTabs);
 
 // ═══════════════════════════════════
 //  Cookie Editor
@@ -487,6 +509,17 @@ async function applyDark() {
   // Save preference
   if (darkScope === "global") {
     await chrome.storage.local.set({ darkmode_global: enabled });
+    // "All sites" is a master switch: clear any per-site overrides so that
+    // toggling it (esp. OFF) truly applies everywhere. Otherwise a leftover
+    // per-site value keeps winning over global and the site stays dark.
+    const all = await chrome.storage.local.get(null);
+    const overrides = Object.keys(all).filter(
+      (k) =>
+        k.startsWith("darkmode_") &&
+        k !== "darkmode_global" &&
+        k !== "darkmode_brightness"
+    );
+    if (overrides.length) await chrome.storage.local.remove(overrides);
   } else {
     const siteKey = "darkmode_" + darkHost;
     await chrome.storage.local.set({ [siteKey]: enabled });
@@ -712,12 +745,23 @@ livecssClear.addEventListener("click", async () => {
 // ═══════════════════════════════════
 const unhookToggle = document.getElementById("unhookToggle");
 const unhookStatus = document.getElementById("unhookStatus");
+const unhookFeatureEls = document.querySelectorAll("#unhookFeatures .unhook-feature");
+const UNHOOK_FEATURE_DEFAULTS = { homepage: true, sidebar: true, endscreen: true, shorts: true, wider: true };
+
+async function getUnhookFeatures() {
+  const data = await chrome.storage.local.get(["unhook_features"]);
+  return { ...UNHOOK_FEATURE_DEFAULTS, ...(data.unhook_features || {}) };
+}
 
 async function loadUnhook() {
   const data = await chrome.storage.local.get(["unhook_enabled"]);
   const enabled = data.unhook_enabled !== false;
   unhookToggle.checked = enabled;
   updateUnhookUI(enabled);
+  const features = await getUnhookFeatures();
+  unhookFeatureEls.forEach((el) => {
+    el.classList.toggle("off", features[el.dataset.feature] === false);
+  });
 }
 
 function updateUnhookUI(on) {
@@ -725,15 +769,364 @@ function updateUnhookUI(on) {
   unhookStatus.className = "status " + (on ? "on" : "off");
 }
 
+async function pushUnhookState() {
+  const data = await chrome.storage.local.get(["unhook_enabled"]);
+  const enabled = data.unhook_enabled !== false;
+  const features = await getUnhookFeatures();
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab) {
+    chrome.tabs.sendMessage(tab.id, { type: "unhook_toggle", enabled, features }).catch(() => {});
+  }
+}
+
 unhookToggle.addEventListener("change", async () => {
   const enabled = unhookToggle.checked;
   updateUnhookUI(enabled);
   await chrome.storage.local.set({ unhook_enabled: enabled });
+  await pushUnhookState();
+});
+
+unhookFeatureEls.forEach((el) => {
+  el.addEventListener("click", async () => {
+    const features = await getUnhookFeatures();
+    const key = el.dataset.feature;
+    features[key] = !features[key];
+    el.classList.toggle("off", !features[key]);
+    await chrome.storage.local.set({ unhook_features: features });
+    await pushUnhookState();
+  });
+});
+
+// ═══════════════════════════════════
+//  Instagram Unhook
+// ═══════════════════════════════════
+const igToggle = document.getElementById("igToggle");
+const igStatus = document.getElementById("igStatus");
+const igFeatureEls = document.querySelectorAll("#igFeatures .unhook-feature");
+
+// Everything is on until it is turned off. Open Instagram tabs listen for the
+// storage change, so there is no message to send.
+async function loadInstagram() {
+  const data = await chrome.storage.local.get(["ig_enabled", "ig_features"]);
+  const enabled = data.ig_enabled !== false;
+  igToggle.checked = enabled;
+  updateInstagramUI(enabled);
+  igFeatureEls.forEach((el) => {
+    el.classList.toggle("off", data.ig_features?.[el.dataset.feature] === false);
+  });
+}
+
+function updateInstagramUI(on) {
+  igStatus.textContent = on ? "ON" : "OFF";
+  igStatus.className = "status " + (on ? "on" : "off");
+}
+
+igToggle.addEventListener("change", async () => {
+  updateInstagramUI(igToggle.checked);
+  await chrome.storage.local.set({ ig_enabled: igToggle.checked });
+});
+
+igFeatureEls.forEach((el) => {
+  el.addEventListener("click", async () => {
+    el.classList.toggle("off");
+    const features = {};
+    igFeatureEls.forEach((f) => { features[f.dataset.feature] = !f.classList.contains("off"); });
+    await chrome.storage.local.set({ ig_features: features });
+  });
+});
+
+// ═══════════════════════════════════
+//  X Unhook
+// ═══════════════════════════════════
+const xunhookToggle = document.getElementById("xunhookToggle");
+const xunhookStatus = document.getElementById("xunhookStatus");
+
+async function loadXUnhook() {
+  const data = await chrome.storage.local.get(["xunhook_enabled"]);
+  const enabled = data.xunhook_enabled !== false;
+  xunhookToggle.checked = enabled;
+  updateXUnhookUI(enabled);
+}
+
+function updateXUnhookUI(on) {
+  xunhookStatus.textContent = on ? "ON" : "OFF";
+  xunhookStatus.className = "status " + (on ? "on" : "off");
+}
+
+xunhookToggle.addEventListener("change", async () => {
+  const enabled = xunhookToggle.checked;
+  updateXUnhookUI(enabled);
+  await chrome.storage.local.set({ xunhook_enabled: enabled });
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab) {
-    chrome.tabs.sendMessage(tab.id, { type: "unhook_toggle", enabled }).catch(() => {});
+    chrome.tabs.sendMessage(tab.id, { type: "xunhook_toggle", enabled }).catch(() => {});
   }
+});
+
+// ═══════════════════════════════════
+//  Photopea No Ads
+// ═══════════════════════════════════
+const photopeaToggle = document.getElementById("photopeaToggle");
+const photopeaStatus = document.getElementById("photopeaStatus");
+
+async function loadPhotopea() {
+  const data = await chrome.storage.local.get(["photopea_enabled"]);
+  const enabled = data.photopea_enabled !== false;
+  photopeaToggle.checked = enabled;
+  updatePhotopeaUI(enabled);
+}
+
+function updatePhotopeaUI(on) {
+  photopeaStatus.textContent = on ? "ON" : "OFF";
+  photopeaStatus.className = "status " + (on ? "on" : "off");
+}
+
+photopeaToggle.addEventListener("change", async () => {
+  const enabled = photopeaToggle.checked;
+  updatePhotopeaUI(enabled);
+  await chrome.storage.local.set({ photopea_enabled: enabled });
+
+  // The width fix runs at page load, so reload any open Photopea tabs
+  const tabs = await chrome.tabs.query({ url: ["*://www.photopea.com/*", "*://photopea.com/*"] });
+  for (const tab of tabs) chrome.tabs.reload(tab.id).catch(() => {});
+});
+
+// ═══════════════════════════════════
+//  TikTok Login Skipper
+// ═══════════════════════════════════
+const tiktokToggle = document.getElementById("tiktokToggle");
+const tiktokStatus = document.getElementById("tiktokStatus");
+
+async function loadTikTok() {
+  const data = await chrome.storage.local.get(["tiktok_enabled"]);
+  const enabled = data.tiktok_enabled !== false;
+  tiktokToggle.checked = enabled;
+  updateTikTokUI(enabled);
+}
+
+function updateTikTokUI(on) {
+  tiktokStatus.textContent = on ? "ON" : "OFF";
+  tiktokStatus.className = "status " + (on ? "on" : "off");
+}
+
+tiktokToggle.addEventListener("change", async () => {
+  const enabled = tiktokToggle.checked;
+  updateTikTokUI(enabled);
+  await chrome.storage.local.set({ tiktok_enabled: enabled });
+
+  const tabs = await chrome.tabs.query({ url: ["*://www.tiktok.com/*", "*://tiktok.com/*"] });
+  for (const tab of tabs) {
+    chrome.tabs.sendMessage(tab.id, { type: "tiktok_toggle", enabled }).catch(() => {});
+  }
+});
+
+// ═══════════════════════════════════
+//  No Paywall
+// ═══════════════════════════════════
+const ARCHIVE_DEFAULT_SITES = [
+  "nytimes.com", "wsj.com", "ft.com", "bloomberg.com", "washingtonpost.com",
+  "economist.com", "newyorker.com", "theatlantic.com", "wired.com",
+  "businessinsider.com", "telegraph.co.uk", "thetimes.co.uk", "latimes.com",
+  "theverge.com", "reuters.com", "fortune.com", "newscientist.com",
+  "scientificamerican.com", "404media.co", "forbes.com", "technologyreview.com",
+  "foreignpolicy.com", "afr.com", "smh.com.au", "theglobeandmail.com", "scmp.com",
+  "chronicle.com", "ajc.com", "texasmonthly.com", "outsideonline.com", "americanbanker.com",
+  "spectator.co.uk", "newstatesman.com", "irishtimes.com",
+  // Netherlands / Belgium
+  "nrc.nl", "volkskrant.nl", "telegraaf.nl", "parool.nl", "trouw.nl", "ad.nl", "fd.nl",
+  "ftm.nl", "nd.nl", "rd.nl", "groene.nl",
+  "gelderlander.nl", "bndestem.nl", "bd.nl", "ed.nl", "pzc.nl", "tubantia.nl", "destentor.nl",
+  "noordhollandsdagblad.nl", "haarlemsdagblad.nl", "leidschdagblad.nl", "gooieneemlander.nl",
+  "ijmuidercourant.nl", "limburger.nl", "dvhn.nl", "lc.nl",
+  "standaard.be", "demorgen.be", "hln.be", "nieuwsblad.be", "gva.be", "hbvl.be", "tijd.be",
+  // Germany / Austria / Switzerland
+  "spiegel.de", "zeit.de", "faz.net", "sueddeutsche.de", "welt.de", "handelsblatt.com",
+  "tagesspiegel.de", "derstandard.at", "diepresse.com", "nzz.ch", "tagesanzeiger.ch",
+  // France / Italy / Spain
+  "lemonde.fr", "lefigaro.fr", "liberation.fr", "lesechos.fr", "mediapart.fr", "lepoint.fr",
+  "corriere.it", "repubblica.it", "ilsole24ore.com", "elpais.com", "elmundo.es", "lavanguardia.com",
+  // Nordics
+  "dn.se", "svd.se", "aftenposten.no", "hs.fi", "politiken.dk", "berlingske.dk",
+];
+const archiveToggle = document.getElementById("archiveToggle");
+const archiveStatus = document.getElementById("archiveStatus");
+const archiveSites = document.getElementById("archiveSites");
+
+async function loadArchive() {
+  const data = await chrome.storage.local.get(["archive_enabled", "archive_sites"]);
+  const enabled = data.archive_enabled !== false;
+  archiveToggle.checked = enabled;
+  updateArchiveUI(enabled);
+  const sites = Array.isArray(data.archive_sites) ? data.archive_sites : ARCHIVE_DEFAULT_SITES;
+  archiveSites.value = sites.join("\n");
+}
+
+function updateArchiveUI(on) {
+  archiveStatus.textContent = on ? "ON" : "OFF";
+  archiveStatus.className = "status " + (on ? "on" : "off");
+}
+
+archiveToggle.addEventListener("change", () => {
+  const enabled = archiveToggle.checked;
+  updateArchiveUI(enabled);
+  chrome.storage.local.set({ archive_enabled: enabled });
+});
+
+let archiveSaveTimer;
+archiveSites.addEventListener("input", () => {
+  clearTimeout(archiveSaveTimer);
+  archiveSaveTimer = setTimeout(() => {
+    const sites = archiveSites.value.split("\n")
+      .map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, ""))
+      .filter(Boolean);
+    chrome.storage.local.set({ archive_sites: sites });
+  }, 300);
+});
+
+// ═══════════════════════════════════
+//  X Reply Auto-Select
+// ═══════════════════════════════════
+const xreplyToggle = document.getElementById("xreplyToggle");
+const xreplyStatus = document.getElementById("xreplyStatus");
+
+async function loadXReply() {
+  const data = await chrome.storage.local.get(["xreply_enabled"]);
+  const enabled = data.xreply_enabled !== false;
+  xreplyToggle.checked = enabled;
+  updateXReplyUI(enabled);
+}
+
+function updateXReplyUI(on) {
+  xreplyStatus.textContent = on ? "ON" : "OFF";
+  xreplyStatus.className = "status " + (on ? "on" : "off");
+}
+
+xreplyToggle.addEventListener("change", async () => {
+  const enabled = xreplyToggle.checked;
+  updateXReplyUI(enabled);
+  await chrome.storage.local.set({ xreply_enabled: enabled });
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab) {
+    chrome.tabs.sendMessage(tab.id, { type: "xreply_toggle", enabled }).catch(() => {});
+  }
+});
+
+// ═══════════════════════════════════
+//  X Multi-Select Replies
+// ═══════════════════════════════════
+const xselectToggle = document.getElementById("xselectToggle");
+const xselectStatus = document.getElementById("xselectStatus");
+
+async function loadXSelect() {
+  const data = await chrome.storage.local.get(["xselect_enabled"]);
+  const enabled = data.xselect_enabled !== false;
+  xselectToggle.checked = enabled;
+  updateXSelectUI(enabled);
+  const ai = await chrome.storage.local.get(["ai_key_xai", "xselect_model"]);
+  xselectKey.value = ai.ai_key_xai || "";
+  xselectModel.value = ai.xselect_model || "";
+}
+
+const xselectKey = document.getElementById("xselectKey");
+const xselectModel = document.getElementById("xselectModel");
+const xselectSaveBtn = document.getElementById("xselectSaveBtn");
+
+xselectSaveBtn.addEventListener("click", async () => {
+  await chrome.storage.local.set({
+    ai_key_xai: xselectKey.value.trim(),
+    xselect_model: xselectModel.value.trim(),
+  });
+  xselectSaveBtn.textContent = "Saved ✓";
+  setTimeout(() => { xselectSaveBtn.textContent = "Save"; }, 1500);
+});
+
+function updateXSelectUI(on) {
+  xselectStatus.textContent = on ? "ON" : "OFF";
+  xselectStatus.className = "status " + (on ? "on" : "off");
+}
+
+xselectToggle.addEventListener("change", async () => {
+  const enabled = xselectToggle.checked;
+  updateXSelectUI(enabled);
+  await chrome.storage.local.set({ xselect_enabled: enabled });
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab) {
+    chrome.tabs.sendMessage(tab.id, { type: "xselect_toggle", enabled }).catch(() => {});
+  }
+});
+
+// ═══════════════════════════════════
+//  X Bot Blocker (blockedforaireply.com)
+// ═══════════════════════════════════
+const xbotsToggle = document.getElementById("xbotsToggle");
+const xbotsStatus = document.getElementById("xbotsStatus");
+
+function xbotsAgo(ts) {
+  const min = Math.round((Date.now() - ts) / 60e3);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min}m ago`;
+  if (min < 48 * 60) return `${Math.round(min / 60)}h ago`;
+  return `${Math.round(min / 1440)}d ago`;
+}
+
+async function loadXBots() {
+  const d = await chrome.storage.local.get([
+    "xbots_enabled", "xbots_ids", "xbots_removed", "xbots_updated_at", "xbots_error",
+    "xbots_blocked", "xbots_unblocked_count",
+  ]);
+  const enabled = d.xbots_enabled === true;
+  xbotsToggle.checked = enabled;
+  updateXBotsUI(enabled);
+
+  const listEl = document.getElementById("xbotsList");
+  if (d.xbots_ids?.length) {
+    listEl.textContent = `List: ${d.xbots_ids.length.toLocaleString()} accounts` +
+      (d.xbots_updated_at ? `, updated ${xbotsAgo(d.xbots_updated_at)}` : "") +
+      (d.xbots_error ? ` (last refresh failed: ${d.xbots_error})` : "");
+  } else {
+    listEl.textContent = d.xbots_error ? `List failed to load: ${d.xbots_error}`
+      : enabled ? "List: loading…" : "List: loads when you turn this on";
+  }
+
+  const blocked = Object.entries(d.xbots_blocked || {});
+  document.getElementById("xbotsCount").textContent =
+    `Blocked by SuperLevels: ${blocked.length.toLocaleString()}` +
+    (d.xbots_unblocked_count ? `, unblocked after appeal: ${d.xbots_unblocked_count}` : "");
+
+  const recent = document.getElementById("xbotsRecent");
+  recent.textContent = "";
+  blocked.sort((a, b) => b[1].at - a[1].at);
+  for (const [id, info] of blocked.slice(0, 8)) {
+    const row = document.createElement("div");
+    const a = document.createElement("a");
+    a.href = info.name ? `https://x.com/${info.name}` : `https://x.com/i/user/${id}`;
+    a.target = "_blank";
+    a.style.color = "#1d9bf0";
+    a.textContent = info.name ? "@" + info.name : id;
+    row.append(a, ` · ${xbotsAgo(info.at)}`);
+    recent.appendChild(row);
+  }
+}
+
+function updateXBotsUI(on) {
+  xbotsStatus.textContent = on ? "ON" : "OFF";
+  xbotsStatus.className = "status " + (on ? "on" : "off");
+}
+
+xbotsToggle.addEventListener("change", async () => {
+  const enabled = xbotsToggle.checked;
+  updateXBotsUI(enabled);
+  await chrome.storage.local.set({ xbots_enabled: enabled });
+  // background.js fetches the list on enable; show the result when it lands
+  setTimeout(loadXBots, 1500);
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !document.getElementById("page-xbots").classList.contains("active")) return;
+  if (changes.xbots_blocked || changes.xbots_ids || changes.xbots_error) loadXBots();
 });
 
 // ═══════════════════════════════════
@@ -1094,6 +1487,232 @@ jsonformatToggle.addEventListener("change", async () => {
     chrome.tabs.sendMessage(tab.id, { type: "jsonformat_toggle", enabled }).catch(() => {});
   }
 });
+
+// ═══════════════════════════════════
+//  AI Summarize
+// ═══════════════════════════════════
+const AI_PROVIDERS = {
+  openai: {
+    label: "OpenAI",
+    defaultModel: "gpt-4o",
+    signup: "https://platform.openai.com/api-keys",
+    keyHint: "(sk-...)",
+  },
+  anthropic: {
+    label: "Anthropic",
+    defaultModel: "claude-opus-4-8",
+    signup: "https://console.anthropic.com/settings/keys",
+    keyHint: "(sk-ant-...)",
+  },
+  xai: {
+    label: "xAI",
+    defaultModel: "grok-4",
+    signup: "https://console.x.ai/",
+    keyHint: "(xai-...)",
+  },
+};
+
+const LENGTH_PROMPTS = {
+  brief: "Summarize it in 3-4 clear sentences.",
+  bullets: "Summarize it as 5-8 concise bullet points, each starting with '- '.",
+  detailed: "Write a detailed summary with a short intro paragraph followed by key points.",
+};
+
+const aiProviderEl = document.getElementById("aiProvider");
+const aiLengthEl = document.getElementById("aiLength");
+const aiKeyEl = document.getElementById("aiKey");
+const aiModelEl = document.getElementById("aiModel");
+const aiResultEl = document.getElementById("aiResult");
+const aiConfigEl = document.getElementById("aiConfig");
+const summarizeBtn = document.getElementById("summarizeBtn");
+
+function loadSummarize() {
+  chrome.storage.local.get(["ai_provider", "ai_length"], (data) => {
+    aiProviderEl.value = data.ai_provider || "openai";
+    if (data.ai_length) aiLengthEl.value = data.ai_length;
+    refreshAiProviderFields();
+  });
+}
+
+// Populate key + model inputs and signup link for the currently selected provider
+function refreshAiProviderFields() {
+  const provider = aiProviderEl.value;
+  const cfg = AI_PROVIDERS[provider];
+  chrome.storage.local.get(
+    [`ai_key_${provider}`, `ai_model_${provider}`],
+    (data) => {
+      const key = data[`ai_key_${provider}`] || "";
+      aiKeyEl.value = key;
+      aiModelEl.value = data[`ai_model_${provider}`] || cfg.defaultModel;
+      document.getElementById("aiSignupLink").href = cfg.signup;
+      document.getElementById("aiKeyHint").textContent = cfg.keyHint;
+      // Auto-open config if no key saved for this provider yet
+      aiConfigEl.style.display = key ? "none" : "block";
+    }
+  );
+}
+
+aiProviderEl.addEventListener("change", () => {
+  chrome.storage.local.set({ ai_provider: aiProviderEl.value });
+  refreshAiProviderFields();
+});
+
+aiLengthEl.addEventListener("change", () => {
+  chrome.storage.local.set({ ai_length: aiLengthEl.value });
+});
+
+document.getElementById("aiSettingsBtn").addEventListener("click", () => {
+  aiConfigEl.style.display = aiConfigEl.style.display === "none" ? "block" : "none";
+});
+
+document.getElementById("aiSaveBtn").addEventListener("click", () => {
+  const provider = aiProviderEl.value;
+  const cfg = AI_PROVIDERS[provider];
+  chrome.storage.local.set(
+    {
+      [`ai_key_${provider}`]: aiKeyEl.value.trim(),
+      [`ai_model_${provider}`]: aiModelEl.value.trim() || cfg.defaultModel,
+    },
+    () => {
+      aiConfigEl.style.display = "none";
+    }
+  );
+});
+
+function showAiResult(html, cls) {
+  aiResultEl.className = "ai-result show";
+  aiResultEl.innerHTML = cls === "err" ? `<span class="ai-err">${html}</span>` : html;
+}
+
+// Grab the visible text of the active tab, capped to keep token use sane
+function extractPageText() {
+  const el = document.querySelector("main, article") || document.body;
+  const text = (el.innerText || "").replace(/\n{3,}/g, "\n\n").trim();
+  return { title: document.title, url: location.href, text: text.slice(0, 20000) };
+}
+
+summarizeBtn.addEventListener("click", async () => {
+  const provider = aiProviderEl.value;
+  const cfg = AI_PROVIDERS[provider];
+  const key = aiKeyEl.value.trim();
+  const model = aiModelEl.value.trim() || cfg.defaultModel;
+
+  if (!key) {
+    aiConfigEl.style.display = "block";
+    showAiResult(`Add your ${cfg.label} API key first.`, "err");
+    return;
+  }
+
+  summarizeBtn.disabled = true;
+  showAiResult(`<span class="ai-spin">Reading page…</span>`);
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || /^(chrome|edge|about|chrome-extension):/.test(tab.url || "")) {
+      throw new Error("Can't read this page. Open a normal website tab.");
+    }
+    const [{ result: page } = {}] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: extractPageText,
+    });
+    if (!page || !page.text) throw new Error("No readable text found on this page.");
+
+    showAiResult(`<span class="ai-spin">Summarizing with ${cfg.label}…</span>`);
+
+    const system =
+      "You are a helpful assistant that summarizes web pages. Be accurate and concise. Use plain text with '- ' for bullet points.";
+    const user =
+      `Summarize this web page. ${LENGTH_PROMPTS[aiLengthEl.value]}\n\n` +
+      `Title: ${page.title}\nURL: ${page.url}\n\n${page.text}`;
+
+    const summary = await callAiProvider(provider, model, key, system, user);
+    renderSummary(summary);
+    chrome.storage.local.set({ ai_length: aiLengthEl.value });
+  } catch (err) {
+    showAiResult(esc(err.message || "Something went wrong."), "err");
+  } finally {
+    summarizeBtn.disabled = false;
+  }
+});
+
+// Dispatch to the right provider API. Returns the summary text.
+async function callAiProvider(provider, model, key, system, user) {
+  let url, headers, body, pick;
+
+  if (provider === "anthropic") {
+    url = "https://api.anthropic.com/v1/messages";
+    headers = {
+      "content-type": "application/json",
+      "x-api-key": key,
+      "anthropic-version": "2023-06-01",
+      // Required for calling the API directly from a browser/extension context
+      "anthropic-dangerous-direct-browser-access": "true",
+    };
+    body = {
+      model,
+      max_tokens: 1024,
+      system,
+      messages: [{ role: "user", content: user }],
+    };
+    pick = (d) => (d.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  } else {
+    // OpenAI and xAI share the OpenAI-compatible chat completions shape
+    url =
+      provider === "xai"
+        ? "https://api.x.ai/v1/chat/completions"
+        : "https://api.openai.com/v1/chat/completions";
+    headers = { "content-type": "application/json", Authorization: `Bearer ${key}` };
+    body = {
+      model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    };
+    pick = (d) => d.choices?.[0]?.message?.content || "";
+  }
+
+  const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error?.message || data?.error?.type || `HTTP ${res.status}`;
+    throw new Error(`${AI_PROVIDERS[provider].label}: ${msg}`);
+  }
+  const text = pick(data);
+  if (!text) throw new Error("Empty response from provider.");
+  return text.trim();
+}
+
+// Minimal safe markdown: escape, then **bold**, and '- ' bullet lists
+function renderSummary(text) {
+  const lines = text.split("\n");
+  let html = "";
+  let inList = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    const bullet = /^[-*•]\s+/.test(line);
+    if (bullet) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += `<li>${fmtInline(line.replace(/^[-*•]\s+/, ""))}</li>`;
+    } else {
+      if (inList) { html += "</ul>"; inList = false; }
+      if (line) html += `<p style="margin:6px 0">${fmtInline(line)}</p>`;
+    }
+  }
+  if (inList) html += "</ul>";
+  showAiResult(`<button class="ai-copy" id="aiCopyBtn">Copy</button>${html}`);
+  document.getElementById("aiCopyBtn").addEventListener("click", () => {
+    navigator.clipboard.writeText(text).then(() => {
+      const b = document.getElementById("aiCopyBtn");
+      b.textContent = "Copied!";
+      setTimeout(() => (b.textContent = "Copy"), 1500);
+    });
+  });
+}
+
+function fmtInline(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+}
 
 // ═══════════════════════════════════
 //  Helpers
