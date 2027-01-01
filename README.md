@@ -42,6 +42,9 @@ Instant dark mode for any website using CSS filter inversion. Adjustable brightn
 ### 𝕏 X Dim Mode
 Custom dim theme for X/Twitter with 7 color palettes: Dim, Slate, Jade, Plum, Dusk, Ember, or a custom hue. Live preview in the popup.
 
+### 🤖 X Bot Blocker
+Auto-blocks AI reply bots from [blockedforaireply.com](https://blockedforaireply.com), but only the ones you actually come across on X. A page-world hook reads the users in X's own API responses (timeline, replies, search, profiles) and any account on the list is blocked through X's block endpoint with your logged-in session, one every ~1.5s (pauses 15 min if X rate-limits). Never blocks you, accounts you follow, or accounts you already block. Accounts removed from the list after an appeal are unblocked, but only if SuperLevels blocked them. The list (`ids.txt` + `removed-ids.txt`) is fetched by the background worker at most once every 6 hours. Off by default; turn it on in the popup.
+
 ### ⚡ JS Toggle
 Disable JavaScript per-site with one click. Useful for debugging, reading articles without popups, or testing progressive enhancement. Page reloads automatically.
 
@@ -53,6 +56,15 @@ Write custom CSS for any website, applied in real-time as you type. Saved per-do
 
 ### 📺 YouTube Unhook
 Removes YouTube distractions: no homepage feed, no sidebar suggestions, no end screen overlays, no Shorts. Search still works — just no algorithmic recommendations.
+
+### 🫛 Photopea No Ads
+Hides the 320px ad column on [photopea.com](https://www.photopea.com) and expands the editor to the full window width (Photopea sizes the editor from `window.innerWidth - 320`, so a main-world script reports the window as 320px wider). Toggle in the popup.
+
+### 🎶 TikTok Login Skipper
+Gets rid of TikTok's "Log in to TikTok" popup that covers videos, dims the page and blocks clicks/scrolling for logged-out visitors. The modal is hidden instantly with CSS and its Skip button is clicked — but Skip only swaps in a "When's your birthday?" step that keeps the page locked, so the extension also undoes the locks TikTok applies while the modal is open: the `inert` attribute on `#app`, `#app { pointer-events: none }`, and the modal's focus lock. Clicking TikTok's own Log in button still opens the popup normally. Toggle in the popup.
+
+### 🗄 No Paywall
+Opens paywalled news articles straight on [archive.is](https://archive.is) — e.g. an nytimes.com article goes to `archive.is/https://www.nytimes.com/...`. Only article URLs redirect (homepages and section fronts don't), tracking params are stripped so existing snapshots match, and links clicked from an archive page open the original. The site list (NYT, WSJ, FT, Bloomberg, Economist, plus Dutch, German, French, Italian, Spanish and Nordic papers like NRC, Volkskrant, Spiegel, Zeit, Le Monde, Corriere, El País) is editable in the popup.
 
 ### 🎵 Music Recognizer
 Shazam-like music identification for any tab. Captures 10 seconds of audio and identifies the song via [ACRCloud](https://www.acrcloud.com/sign-up/) (free signup, bring your own API key). Results link to YouTube. History of recognized songs.
