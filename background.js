@@ -357,6 +357,22 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 // ═══════════════════════════════════
+//  Instagram Unhook — block the request for story ads
+// ═══════════════════════════════════
+async function syncInstagramRules() {
+  const { ig_enabled, ig_features } = await chrome.storage.local.get(["ig_enabled", "ig_features"]);
+  const on = ig_enabled !== false && ig_features?.ads !== false;
+  await chrome.declarativeNetRequest.updateEnabledRulesets({
+    [on ? "enableRulesetIds" : "disableRulesetIds"]: ["instagram"],
+  });
+}
+
+syncInstagramRules();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes.ig_enabled || changes.ig_features)) syncInstagramRules();
+});
+
+// ═══════════════════════════════════
 //  Photopea No Ads — MAIN-world script registration
 //  (must run in the page world before Photopea's own scripts)
 // ═══════════════════════════════════

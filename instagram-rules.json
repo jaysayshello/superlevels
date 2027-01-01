@@ -1,0 +1,9 @@
+[{
+  "id": 1,
+  "action": { "type": "block" },
+  "condition": {
+    "urlFilter": "||instagram.com/ads/igwww_ads_graphql/",
+    "initiatorDomains": ["instagram.com"],
+    "resourceTypes": ["xmlhttprequest"]
+  }
+}]
