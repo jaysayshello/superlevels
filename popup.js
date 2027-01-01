@@ -18,6 +18,7 @@ function switchToPage(page) {
     else if (page === "nocookie") loadNoCookie();
     else if (page === "livecss") loadLiveCSS();
     else if (page === "unhook") loadUnhook();
+    else if (page === "instagram") loadInstagram();
     else if (page === "xunhook") loadXUnhook();
     else if (page === "xreply") loadXReply();
     else if (page === "xselect") loadXSelect();
@@ -793,6 +794,44 @@ unhookFeatureEls.forEach((el) => {
     el.classList.toggle("off", !features[key]);
     await chrome.storage.local.set({ unhook_features: features });
     await pushUnhookState();
+  });
+});
+
+// ═══════════════════════════════════
+//  Instagram Unhook
+// ═══════════════════════════════════
+const igToggle = document.getElementById("igToggle");
+const igStatus = document.getElementById("igStatus");
+const igFeatureEls = document.querySelectorAll("#igFeatures .unhook-feature");
+
+// Everything is on until it is turned off. Open Instagram tabs listen for the
+// storage change, so there is no message to send.
+async function loadInstagram() {
+  const data = await chrome.storage.local.get(["ig_enabled", "ig_features"]);
+  const enabled = data.ig_enabled !== false;
+  igToggle.checked = enabled;
+  updateInstagramUI(enabled);
+  igFeatureEls.forEach((el) => {
+    el.classList.toggle("off", data.ig_features?.[el.dataset.feature] === false);
+  });
+}
+
+function updateInstagramUI(on) {
+  igStatus.textContent = on ? "ON" : "OFF";
+  igStatus.className = "status " + (on ? "on" : "off");
+}
+
+igToggle.addEventListener("change", async () => {
+  updateInstagramUI(igToggle.checked);
+  await chrome.storage.local.set({ ig_enabled: igToggle.checked });
+});
+
+igFeatureEls.forEach((el) => {
+  el.addEventListener("click", async () => {
+    el.classList.toggle("off");
+    const features = {};
+    igFeatureEls.forEach((f) => { features[f.dataset.feature] = !f.classList.contains("off"); });
+    await chrome.storage.local.set({ ig_features: features });
   });
 });
 

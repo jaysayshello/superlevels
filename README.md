@@ -57,6 +57,9 @@ Write custom CSS for any website, applied in real-time as you type. Saved per-do
 ### 📺 YouTube Unhook
 Removes YouTube distractions: no homepage feed, no sidebar suggestions, no end screen overlays, no Shorts. Search still works — just no algorithmic recommendations.
 
+### 📷 Instagram Unhook
+Your Instagram feed with only the accounts you follow. The home page, the Home button and the logo open Instagram's own Following feed (newest first), and ads, suggested posts and the "Suggested for you" list are hidden (matches Instagram's English labels). Removes the Explore button, and hides the posts on the Explore page. Instagram uses one button for Explore and Search: turn off "No Explore / Search button" in the popup to get the search box back without the posts. The Following feed has no stories; turn off the first feature to see them.
+
 ### 🫛 Photopea No Ads
 Hides the 320px ad column on [photopea.com](https://www.photopea.com) and expands the editor to the full window width (Photopea sizes the editor from `window.innerWidth - 320`, so a main-world script reports the window as 320px wider). Toggle in the popup.
 

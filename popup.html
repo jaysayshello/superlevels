@@ -770,6 +770,7 @@
     <button data-page="nocookie">🚫 Cookies=OK</button>
     <button data-page="livecss">🎨 CSS</button>
     <button data-page="unhook">📺 YT Unhook</button>
+    <button data-page="instagram">📷 IG Unhook</button>
     <button data-page="music">🎵 Music</button>
     <button data-page="summarize">✨ Summarize</button>
     <button data-page="pip">🖼 PiP</button>
@@ -1182,6 +1183,34 @@
       <div class="xdim-note" style="margin-top:10px">
         Click a feature to toggle it on/off.<br>
         Search still works — just no recommendations.
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ Instagram Unhook Page ═══ -->
+  <div class="page" id="page-instagram">
+    <div class="page-body">
+      <div class="unhook-big-toggle">
+        <div class="yticon">📷</div>
+        <label class="big-switch">
+          <input type="checkbox" id="igToggle" checked>
+          <span class="big-slider"></span>
+        </label>
+        <div class="status on" id="igStatus">ON</div>
+      </div>
+
+      <div class="unhook-features" id="igFeatures">
+        <div class="unhook-feature clickable" data-feature="following"><span class="check">✓</span> Feed shows only accounts you follow</div>
+        <div class="unhook-feature clickable" data-feature="ads"><span class="check">✓</span> No ads or suggested posts</div>
+        <div class="unhook-feature clickable" data-feature="suggestions"><span class="check">✓</span> No "Suggested for you" list</div>
+        <div class="unhook-feature clickable" data-feature="explore"><span class="check">✓</span> No Explore / Search button</div>
+        <div class="unhook-feature clickable" data-feature="grid"><span class="check">✓</span> No posts on the Explore page</div>
+      </div>
+
+      <div class="xdim-note" style="margin-top:10px">
+        Click a feature to toggle it on/off.<br>
+        Explore and Search are one button: turn that one off to get search back.<br>
+        Stories are not in the Following feed: turn the first one off to see them.
       </div>
     </div>
   </div>
